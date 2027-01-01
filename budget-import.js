@@ -18,22 +18,25 @@ const nodes=(el,tag)=>Array.from(el.getElementsByTagNameNS('*',tag));
 function xml(str){if(!str)throw Error('Missing XLSX component.');const d=new DOMParser().parseFromString(str,'application/xml');if(d.getElementsByTagName('parsererror').length)throw Error('Invalid XML in XLSX.');return d}
 const txt=(el,tag)=>nodes(el,tag).map(x=>x.textContent).join('');
 const norm=v=>String(v??'').normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase();
-const cols=['gd','pi','pi nom','ju code','ju nom',...Array.from({length:12},(_,i)=>'2027_'+String(i+1).padStart(2,'0'))];
-const key=(gd,pi,ju,task)=>JSON.stringify([gd,pi,ju,task].map(norm));
+const cols=['dmm','code dpg','pi nom','ju code','ju nom',...Array.from({length:12},(_,i)=>'2027_'+String(i+1).padStart(2,'0'))];
+const legacyKey=(gd,pi,ju,task)=>JSON.stringify([gd,pi,ju,task].map(norm));
+const key=(dmm,dpg,ju,task)=>'dmm-dpg:'+legacyKey(dmm,dpg,ju,task);
 function matrixToBudget(rows){
  let headers=null,hi=-1;
- for(let i=0;i<Math.min(rows.length,50);i++){let h=rows[i].cells.map(norm);if(cols.every(c=>h.includes(c))){if(cols.some(c=>h.filter(v=>v===c).length!==1))throw Error('Duplicate required column in header.');headers=Object.fromEntries(cols.map(c=>[c,h.indexOf(c)]));hi=i;break}}
+ for(let i=0;i<Math.min(rows.length,50);i++){let h=rows[i].cells.map(norm);if(cols.every(c=>h.includes(c))){if(cols.some(c=>h.filter(v=>v===c).length!==1))throw Error('Duplicate required column in header.');headers=Object.fromEntries([...cols,'gd','pi'].map(c=>[c,h.indexOf(c)]));hi=i;break}}
  if(!headers)return null;
  let result=[],seen=new Set(),blanks=0,negatives=0;
  for(const row of rows.slice(hi+1)){
-  const read=c=>row.cells[headers[c]], fields=['gd','pi','pi nom','ju code','ju nom'].map(c=>String(read(c)??'').trim());
+  const read=c=>row.cells[headers[c]], fields=['dmm','code dpg','pi nom','ju code','ju nom'].map(c=>String(read(c)??'').trim());
   if(!fields.some(Boolean)){if(cols.slice(5).some(c=>String(read(c)??'').trim()!==''))throw Error('Row '+row.num+': budget without identifiers.');continue}
-  if(fields.some(x=>!x))throw Error('Row '+row.num+': incomplete GD / PI / PI Nom / JU fields.');
+  if(fields.some(x=>!x))throw Error('Row '+row.num+': incomplete DMM / Code DPG / PI Nom / JU fields.');
   const [gd,pi,project,ju,task]=fields, id=key(gd,pi,ju,task);
-  if(seen.has(id))throw Error('Row '+row.num+': duplicate GD + PI + JU Code + JU Nom. Review the source before import.');
+  if(seen.has(id))throw Error('Row '+row.num+': duplicate DMM + Code DPG + JU Code + JU Nom. Review the source before import.');
   seen.add(id);
   const months=cols.slice(5).map(c=>{const raw=read(c);if(raw===null||raw===undefined||String(raw).trim()===''){blanks++;return 0}let val=typeof raw==='number'?raw:Number(String(raw).trim().replace(',','.'));if(!Number.isFinite(val))throw Error('Row '+row.num+': invalid JH value in '+c+'.');if(val<0)negatives++;return val});
-  result.push({id,gd,pi,project,ju,task,months});
+  const oldGD=String(read('gd')??'').trim(),oldPI=String(read('pi')??'').trim();
+  const legacyId=oldGD&&oldPI?legacyKey(oldGD,oldPI,ju,task):null;
+  result.push({id,gd,pi,project,ju,task,months,...(legacyId?{legacyId}:{})});
  }
  if(!result.length)throw Error('No budget detail rows found.');
  return {rows:result,blanks,negatives}
@@ -65,8 +68,8 @@ async function read(file){
   const parsed=matrixToBudget(rows);if(parsed)matches.push({...parsed,sheet:sh.getAttribute('name')});
   if(matches.length&&sh.getAttribute('name')==='BD')return matches[0];
  }
- if(matches.length!==1)throw Error(matches.length?'Multiple sheets match the budget structure. Keep matching data on BD.':'Required headers not found: GD, PI, PI Nom, JU Code, JU Nom and 2027_01–2027_12.');
+ if(matches.length!==1)throw Error(matches.length?'Multiple sheets match the budget structure. Keep matching data on BD.':'Required headers not found: DMM, Code DPG, PI Nom, JU Code, JU Nom and 2027_01–2027_12.');
  return matches[0]
 }
-return {read,matrixToBudget,key,cols};
+return {read,matrixToBudget,key,legacyKey,cols};
 })();
