@@ -31,7 +31,7 @@ function wlTotalBalance(month,includeDraft=false){
  const draft=includeDraft?projectSum(wl.draft||[]):0,used=wlRound(wlSum(plans.filter(p=>p.month===month).map(p=>projectSum(p.rows)))+(includeDraft&&month===wl.month?draft:0)),yearUsed=wlRound(wlSum(plans.map(p=>projectSum(p.rows)))+draft);
  return {monthly,annual,used,yearUsed,remain:wlRound(monthly-used),yearRemain:wlRound(annual-yearUsed)};
 }
-const wlOtherMode=()=>[wl.pi,wl.ju,wl.task].includes(WL_OTHER);
+const wlOtherMode=()=>[wl.pi,wl.ju].includes(WL_OTHER);
 const wlOtherComplete=()=>[wl.gd,wl.pi,wl.ju,wl.task].every(Boolean)&&wlOtherMode()&&wlActiveRows().some(b=>b.gd===wl.gd&&(wl.pi===WL_OTHER||b.pi===wl.pi));
 function wlOtherDetails(){return {...Object.fromEntries(['gd','pi','ju','task'].map(k=>[k,wl[k]===WL_OTHER?(wl.custom[k]||'').trim()||'Other':wl[k]])),scope:wl.pi===WL_OTHER?'global':'project'}}
 function wlOtherId(details){return WL_OTHER_PREFIX+JSON.stringify(['gd','pi','ju','task','scope'].map(k=>details[k]))}
@@ -50,16 +50,16 @@ function wlProjectBalance(gd,pi,month,includeDraft=false){
 function wlOtherBalance(r,month,includeDraft=false){const d=wlOtherData(r);return d.scope==='project'?wlProjectBalance(d.gd,d.pi,month,includeDraft):wlTotalBalance(month,includeDraft)}
 // Independent facets: every field may be the first choice. Source rows are
 // filtered by the other selected fields, never by an imposed selector order.
-const WL_FIELDS=['gd','pi','ju','task'];
+const WL_FIELDS=['gd','pi','ju'];
 const wlActiveRows=()=>wlData().budgets.filter(b=>!b.inactive);
 function wlFacetRows(field=null,state=wl,source=wlActiveRows()){
- const globalOther=state.pi===WL_OTHER,projectOther=state.ju===WL_OTHER||state.task===WL_OTHER;
+ const globalOther=state.pi===WL_OTHER,projectOther=state.ju===WL_OTHER;
  let constraints=WL_FIELDS;
  if(globalOther){constraints=field==='pi'?['gd']:[]}
  else if(projectOther&&(field==='gd'||field==='pi'||field===null)){constraints=['gd','pi']}
  return source.filter(b=>constraints.every(k=>k===field||!state[k]||state[k]===WL_OTHER||b[k]===state[k]));
 }
-function wlClearSelection(){for(const k of WL_FIELDS)wl[k]='';wl.custom={};wl.facetOrder=[]}
+function wlClearSelection(){for(const k of WL_FIELDS)wl[k]='';wl.task='';wl.custom={};wl.facetOrder=[]}
 function wlRepairNormalSelection(preferred){
  if(wlOtherMode()||wlFacetRows().length)return;
  let rows=wlActiveRows();
@@ -70,21 +70,33 @@ function wlRepairNormalSelection(preferred){
 function wlRepairOtherSelection(){
  if(!wlOtherMode()||wl.pi===WL_OTHER)return;
  const rows=wlActiveRows().filter(b=>(!wl.gd||b.gd===wl.gd)&&(!wl.pi||b.pi===wl.pi));
- for(const k of ['ju','task'])if(wl[k]&&wl[k]!==WL_OTHER&&!rows.some(b=>b[k]===wl[k])){wl[k]='';delete wl.custom[k]}
+ if(wl.ju&&wl.ju!==WL_OTHER&&!rows.some(b=>b.ju===wl.ju)){wl.ju='';delete wl.custom.ju}
 }
+function wlTaskNames(){
+ if(!wl.ju||wl.ju===WL_OTHER)return [];
+ let rows=wlActiveRows().filter(b=>b.ju===wl.ju&&(!wl.gd||b.gd===wl.gd)&&(wl.pi===WL_OTHER||!wl.pi||b.pi===wl.pi));
+ // A truly unbudgeted project may use a known JU from a different DMM.
+ if(wl.pi===WL_OTHER&&!rows.length)rows=wlActiveRows().filter(b=>b.ju===wl.ju);
+ return [...new Set(rows.map(b=>b.task))].sort();
+}
+function wlResolveTask(){if(wl.ju===WL_OTHER){wl.task=WL_OTHER;return}const names=wlTaskNames();wl.task=names.length===1?names[0]:'';delete wl.custom.task}
 function wlSetSelection(k,v){
  if(!WL_FIELDS.includes(k)||k==='gd'&&v===WL_OTHER)return;
  if(wl[k]!==v){wl[k]=v;delete wl.custom[k];}
  wl.facetOrder=wl.facetOrder.filter(x=>x!==k);if(v)wl.facetOrder.push(k);
- if(k==='pi'&&v===WL_OTHER){if(!wl.ju)wl.ju=WL_OTHER;if(!wl.task)wl.task=WL_OTHER}
- if(k==='ju'&&v===WL_OTHER&&!wl.task)wl.task=WL_OTHER;
- // When leaving an Other mode, retain compatible choices. A normal choice
- // is always prioritized over any stale incompatible selection.
+ if(k==='pi'&&v===WL_OTHER&&!wl.ju)wl.ju=WL_OTHER;
  wlRepairNormalSelection(k);wlRepairOtherSelection();
  if(v&&v!==WL_OTHER&&!wlOtherMode()){
   const found=wlFacetRows();
   if(found.length===1)for(const x of WL_FIELDS)if(!wl[x])wl[x]=found[0][x];
  }
+ wlResolveTask();
+}
+function wlTaskField(){
+ const names=wlTaskNames();
+ if(wl.ju===WL_OTHER)return '<div class="wl-other-field"><div class="field"><span>Task (JU Nom)</span><div class="wl-derived-value">Other</div></div><label class="field wl-custom-label">Custom task (optional)<input data-wl-custom="task" maxlength="150" value="'+esc(wl.custom.task||'')+'" placeholder="Enter task description"></label></div>';
+ const message=!wl.ju?'Select Job Unit':names.length>1?'Multiple names · select DMM / project':wl.task||'No matching description';
+ return '<div class="field"><span>Task (JU Nom) · automatic</span><div class="wl-derived-value" aria-label="Automatically resolved JU Nom">'+esc(message)+'</div>'+(names.length>1?'<span class="muted">The description is resolved from the selected budget line.</span>':'')+'</div>';
 }
 function wlBudgetSelector(id,label,options,value,k){
  return '<div class="wl-other-field">'+wlSelect(id,label,[...options,[WL_OTHER,'Other · unbudgeted']],value)+(value===WL_OTHER?'<label class="field wl-custom-label">Custom '+esc(label)+' (optional)<input data-wl-custom="'+k+'" maxlength="150" value="'+esc(wl.custom[k]||'')+'" placeholder="Enter your own value"></label>':'')+'</div>';
@@ -134,6 +146,8 @@ function wlNeedsMapping(){const w=wlData();return !!w.budgets.length&&w.importIn
 function wlwfView(){wlInit();let w=wlData();return head('Workload & Workforce','2027 resource planning · Jour-Homme (JH)')+
  '<div class="wl-banner"><div><strong>2027 Budget</strong><span class="muted">'+(w.importInfo?esc(w.importInfo.fileName)+' · '+esc(w.importInfo.sheet)+' · '+w.budgets.filter(b=>!b.inactive).length+' active lines':'No budget imported yet')+'</span>'+(wlNeedsMapping()?'<span class="pill amber">Old GD / PI mapping · re-import required</span>':'<span class="muted">Department: DMM · Project code: Code DPG</span>')+'</div><div class="button-row">'+wlBtn(w.importInfo?'Import revised Excel':'Import budget Excel','import','btn primary')+'<input type="file" id="wlFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></div></div>'+wlTabs()+({allocation:wlAllocation,budget:wlOverview,calendar:wlCalendar,legacy:wlLegacy}[wl.tab])()}
 function wlSelected(){if(wlOtherMode())return null;return wlData().budgets.find(b=>!b.inactive&&b.gd===wl.gd&&b.pi===wl.pi&&b.ju===wl.ju&&b.task===wl.task)}
+const wlQuarter=n=>Number.isFinite(n)&&Math.abs(n*4-Math.round(n*4))<1e-8;
+const wlQuarterValue=n=>Math.round(n*4)/4;
 function wlAllocMetrics(){const q=wlQuota(wl.month),done=wlSum((wl.draft||[]).map(r=>r.jh)),remaining=wlRound(q-done),pct=q?Math.min(100,done/q*100):0;return '<div class="wl-quota"><div><span class="muted">Monthly quota · '+esc(name(wl.person))+'</span><div class="wl-big">'+wlFmt(done)+' <span>/ '+wlFmt(q)+' JH</span></div></div><div class="wl-quota-status '+(remaining<0?'wl-red':remaining===0?'wl-green':'')+'">'+(remaining<0?wlFmt(-remaining)+' JH over':remaining===0?'Quota complete':wlFmt(remaining)+' JH remaining')+'</div></div><div class="bar-track"><div class="bar '+(remaining<0?'over':'')+'" style="width:'+pct+'%"></div></div>'}
 function wlPreview(){
  if(wl.type!=='project')return '<div class="note">Leave and training fill the employee monthly quota but do not consume project budget.</div>';
@@ -152,10 +166,10 @@ function wlAllocation(){
  let saved=wlPlan(wl.person,wl.month),prev=WL_MONTHS[WL_MONTHS.indexOf(wl.month)-1],copied=!saved&&prev&&wlPlan(wl.person,prev)?.rows.some(r=>r.type==='project');
  if(!db.people.length)return '<section class="card">'+empty('No team members','Create nickname-only profiles in My Team.','add-person','Add member')+'</section>';
  const warnings=wlFacetWarnings(),facetCount=wlFacetRows().length;
- const selector=wlSearchSelect('wlType','Entry type',[['project','Project allocation'],['leave','Leave'],['training','Training']],wl.type,null)+(wl.type==='project'?'<div class="wl-facet-bar"><span class="muted">'+(wlOtherMode()?'Other · unbudgeted assignment':facetCount+' matching budget lines')+'</span>'+wlBtn('Clear selection','clear-selection','btn small')+'</div><div class="wl-form-grid">'+wlSelect('wlGD','Department (DMM)',wlFacetOptions('gd',warnings),wl.gd)+wlBudgetSelector('wlPI','Project Code (Code DPG)',wlFacetOptions('pi',warnings),wl.pi,'pi')+wlBudgetSelector('wlJU','Job Unit (JU Code)',wlFacetOptions('ju',warnings),wl.ju,'ju')+wlBudgetSelector('wlTask','Task (JU Nom)',wlFacetOptions('task',warnings),wl.task,'task')+'</div>':'');
+ const selector=wlSearchSelect('wlType','Entry type',[['project','Project allocation'],['leave','Leave'],['training','Training']],wl.type,null)+(wl.type==='project'?'<div class="wl-facet-bar"><span class="muted">'+(wlOtherMode()?'Other · unbudgeted assignment':facetCount+' matching budget lines')+'</span>'+wlBtn('Clear selection','clear-selection','btn small')+'</div><div class="wl-form-grid">'+wlSelect('wlGD','Department (DMM)',wlFacetOptions('gd',warnings),wl.gd)+wlBudgetSelector('wlPI','Project Code (Code DPG)',wlFacetOptions('pi',warnings),wl.pi,'pi')+wlBudgetSelector('wlJU','Job Unit (JU Code)',wlFacetOptions('ju',warnings),wl.ju,'ju')+wlTaskField()+'</div>':'');
  const draftStatus=wl.base!==wlPlanSig(wl.person,wl.month)?'<div class="note wl-alert">This saved plan changed since you opened it. Reload the plan before saving to avoid overwriting newer data.'+wlBtn('Reload saved plan','reload','btn small')+'</div>':saved?'<span class="pill cyan">Saved plan · editable draft</span>':copied?'<span class="pill amber">Copied from previous month · not saved</span>':'<span class="pill">New monthly plan · not saved</span>';
  return '<div class="card wl-select-card"><div class="wl-form-grid">'+wlMonthSelect()+wlSearchSelect('wlPerson','Employee',db.people.map(p=>[p.id,p.nickname]),wl.person,null)+'</div><div id="wlQuotaMetrics">'+wlAllocMetrics()+'</div>'+draftStatus+'</div>'+
- '<div class="wl-planning"><section class="card settings-block">'+cardhead('Add assignment','Choose any field first, search and narrow the matching budget lines.')+selector+'<label class="field">Allocation (JH)<input id="wlAmount" type="number" step="0.001" min="0" inputmode="decimal" value="'+esc(wl.amount)+'" placeholder="0"></label><div id="wlPreview">'+wlPreview()+'</div>'+wlBtn('＋ Add to plan','add','btn primary')+'</section><section class="card settings-block">'+cardhead('Monthly plan','Edit JH values, then save once for this employee and month.')+'<div id="wlDraftTable">'+wlDraftTable()+'</div><div class="button-row">'+wlBtn('Save monthly plan','save','btn primary')+wlBtn('Reload plan','reload','btn')+'</div><div class="note">Draft entries do not affect other employees until saved. Project, Other, leave and training all count towards the monthly quota.</div></section></div>'
+ '<div class="wl-planning"><section class="card settings-block">'+cardhead('Add assignment','Choose DMM, Project Code or JU Code in any order. JU Nom fills automatically.')+selector+'<label class="field">Allocation (JH)<input id="wlAmount" type="number" step="0.25" min="0.25" inputmode="decimal" enterkeyhint="done" value="'+esc(wl.amount)+'" placeholder="0"></label><div id="wlPreview">'+wlPreview()+'</div>'+wlBtn('＋ Add to plan','add','btn primary')+'</section><div class="wl-right-stack"><section class="card settings-block">'+cardhead('Monthly plan','Edit JH values, then save once for this employee and month.')+'<div id="wlDraftTable">'+wlDraftTable()+'</div><div class="button-row">'+wlBtn('Save monthly plan','save','btn primary')+wlBtn('Reload plan','reload','btn')+'</div><div class="note">Draft entries do not affect other employees until saved. Project, Other, leave and training all count towards the monthly quota.</div></section>'+wlEmployeeShareSection()+'</div></div>'
 }
 function wlDraftTable(){
  if(!wl.draft?.length)return '<div class="empty"><strong>No assignments</strong><span>Add a project, Other, leave or training entry.</span></div>';
@@ -163,8 +177,31 @@ function wlDraftTable(){
  const other=wlIsOther(r),d=other?wlOtherData(r):null,b=wlBudget(r.budgetId),z=other?wlOtherBalance(r,wl.month,true):b?wlBalance(b,wl.month,true):null,bad=r.type==='project'&&(!z||z.yearRemain<0||z.remain<0);
  const title=other?d.pi+' · Other':r.type==='project'?(b?b.pi+' · '+b.project:'Missing budget line'):r.type==='leave'?'Leave':'Training';
  const detail=other?[d.gd,d.ju,d.task].join(' · '):b?[b.gd,b.ju,b.task].join(' · '):'Non-project quota';
- return '<div data-wl-entry="'+esc(r.id)+'" class="wl-entry '+(bad?'bad':'')+'"><div class="wl-entry-title"><strong>'+esc(title)+'</strong><span class="muted">'+esc(detail)+'</span>'+(other?'<span class="pill amber">'+(d.scope==='project'?'Other · project + overall':'Other · overall only')+'</span>':b?.inactive?'<span class="pill red">Removed from latest budget</span>':'')+(z?'<span data-wl-remaining="'+esc(r.id)+'" class="muted '+(bad?'wl-red':'')+'">'+(other?(d.scope==='project'?'Project remaining: ':'Overall remaining: '):'Remaining: ')+'month '+wlFmt(z.remain)+' / year '+wlFmt(z.yearRemain)+' JH</span>':'')+'</div><label class="field wl-entry-jh">JH<input type="number" min="0" step="0.001" inputmode="decimal" aria-label="Assigned JH" data-wl-row="'+esc(r.id)+'" value="'+esc(r.jh)+'"></label>'+wlBtn('×','remove','icon-btn','data-id="'+esc(r.id)+'" aria-label="Remove assignment"')+'</div>'
+ return '<div data-wl-entry="'+esc(r.id)+'" class="wl-entry '+(bad?'bad':'')+'"><div class="wl-entry-title"><strong>'+esc(title)+'</strong><span class="muted">'+esc(detail)+'</span>'+(other?'<span class="pill amber">'+(d.scope==='project'?'Other · project + overall':'Other · overall only')+'</span>':b?.inactive?'<span class="pill red">Removed from latest budget</span>':'')+(z?'<span data-wl-remaining="'+esc(r.id)+'" class="muted '+(bad?'wl-red':'')+'">'+(other?(d.scope==='project'?'Project remaining: ':'Overall remaining: '):'Remaining: ')+'month '+wlFmt(z.remain)+' / year '+wlFmt(z.yearRemain)+' JH</span>':'')+'</div><label class="field wl-entry-jh">JH<input type="number" min="0" step="0.25" inputmode="decimal" aria-label="Assigned JH" data-wl-row="'+esc(r.id)+'" value="'+esc(r.jh)+'">'+(!wlQuarter(r.jh)?'<span class="wl-red">Use 0.25 increments</span>':'')+'</label>'+wlBtn('×','remove','icon-btn','data-id="'+esc(r.id)+'" aria-label="Remove assignment"')+'</div>'
  }).join('')+'</div>'
+}
+// Employee-facing view intentionally renders assignment identity and JH only.
+function wlShareRow(r){
+ if(r.type==='leave'||r.type==='training')return {gd:'',pi:r.type==='leave'?'Leave':'Training',project:'',ju:'',task:'',jh:r.jh};
+ if(wlIsOther(r)){const d=wlOtherData(r);return {gd:d.gd,pi:d.pi,project:'',ju:d.ju,task:d.task,jh:r.jh}}
+ const b=wlBudget(r.budgetId);
+ return b?{gd:b.gd,pi:b.pi,project:b.project,ju:b.ju,task:b.task,jh:r.jh}:{gd:'',pi:'Assignment details unavailable',project:'',ju:'',task:'',jh:r.jh};
+}
+function wlEmployeeShareContent(){
+ const rows=(wl.draft||[]).filter(r=>r.jh>0).map(wlShareRow),total=wlSum(rows.map(r=>r.jh));
+ return '<div class="wl-share-sheet"><div class="wl-share-heading"><div><div class="wl-share-kicker">MONTHLY JH ENTRY</div><h3>'+esc(name(wl.person))+'</h3><div class="wl-share-period">'+esc(wlMonthLabel(wl.month))+'</div></div><div class="wl-share-total"><strong>'+wlFmt(total)+'</strong><span>Total JH</span></div></div>'+
+ (rows.length?'<div class="wl-share-list"><div class="wl-share-labels"><span>DMM / Project Code</span><span>JU Code / JU Nom</span><span>JH</span></div>'+rows.map(r=>'<div class="wl-share-row"><div class="wl-share-project">'+(r.gd?'<span class="wl-share-meta">DMM · '+esc(r.gd)+'</span>':'')+'<strong>'+esc(r.pi)+'</strong>'+(r.project?'<span class="wl-share-meta">'+esc(r.project)+'</span>':'')+'</div><div class="wl-share-task">'+(r.ju?'<strong>'+esc(r.ju)+'</strong>':'')+(r.task?'<span class="wl-share-meta">'+esc(r.task)+'</span>':'')+'</div><div class="wl-share-jh">'+wlFmt(r.jh)+'</div></div>').join('')+'</div>':'<div class="wl-share-empty">No assignments for this month.</div>')+'</div>';
+}
+function wlShareNotice(){const saved=wlPlan(wl.person,wl.month);return !saved||wl.edited||Number(wl.amount)>0||wl.base!==wlPlanSig(wl.person,wl.month)?'Preview of the current plan. Save the monthly plan before sending.':'Ready to share with the employee.'}
+function wlEmployeeShareSection(){
+ return '<section class="card settings-block wl-share-card">'+cardhead('Employee entry summary','Share only the assignment instructions and JH values.')+'<div id="wlShareNotice" class="muted">'+esc(wlShareNotice())+'</div><div id="wlEmployeeShare">'+wlEmployeeShareContent()+'</div>'+wlBtn('Open clean screenshot view','share-view','btn')+'</section>';
+}
+function wlRefreshEmployeeShare(){const el=$('#wlEmployeeShare'),notice=$('#wlShareNotice');if(el)el.innerHTML=wlEmployeeShareContent();if(notice)notice.textContent=wlShareNotice()}
+function wlOpenEmployeeView(){
+ if(document.getElementById('wlShareDialog'))return;
+ const dialog=document.createElement('dialog');dialog.id='wlShareDialog';dialog.className='wl-share-dialog';dialog.setAttribute('aria-label','Employee monthly JH entry');
+ dialog.innerHTML='<div class="wl-share-dialog-top"><button type="button" class="wl-share-close" aria-label="Close screenshot view">Close ×</button></div>'+wlEmployeeShareContent();
+ document.body.append(dialog);dialog.querySelector('.wl-share-close').addEventListener('click',()=>dialog.close());dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
 }
 function wlEmployeeOverview(m){return '<section class="card wl-section">'+cardhead('Employee quota check',wlMonthLabel(m)+' · saved records')+(db.people.length?'<div class="table-wrap"><table class="wl-year-table"><thead><tr><th>Employee</th><th>Quota (JH)</th><th>Budgeted projects</th><th>Other (JH)</th><th>Leave</th><th>Training</th><th>Remaining</th><th></th></tr></thead><tbody>'+db.people.map(p=>{const plan=wlPlan(p.id,m),rows=plan?.rows||[],a=wlSum(rows.filter(r=>r.type==='project').map(r=>r.jh)),o=wlSum(rows.filter(wlIsOther).map(r=>r.jh)),l=wlSum(rows.filter(r=>r.type==='leave').map(r=>r.jh)),t=wlSum(rows.filter(r=>r.type==='training').map(r=>r.jh)),gap=wlRound(wlQuota(m)-a-l-t);return '<tr><td><strong>'+esc(p.nickname)+'</strong></td>'+[wlQuota(m),wlRound(a-o),o,l,t,gap].map((v,i)=>'<td class="'+(i===5&&gap<0?'wl-red':i===5&&gap===0?'wl-green':'')+'">'+wlFmt(v)+'</td>').join('')+'<td>'+wlBtn(plan?'Edit plan':'Plan','employee','btn small','data-person="'+esc(p.id)+'"')+'</td></tr>'}).join('')+'</tbody></table></div>':empty('No team members','Add nickname-only profiles in My Team.'))+'</section>'}
 function wlProjectOverview(m){
@@ -188,12 +225,12 @@ function wlCalendar(){return '<section class="card settings-block">'+cardhead('2
 function wlLegacy(){return '<section class="card">'+cardhead('Original V1 workload records','Preserved for reference. Not included in the new 2027 calculations.')+(db.workload.length?'<div class="table-wrap"><table><thead><tr><th>Employee</th><th>Month</th><th>Area</th><th>Capacity (JH)</th><th>Planned (JH)</th><th></th></tr></thead><tbody>'+db.workload.map(r=>'<tr><td>'+esc(name(r.person))+'</td><td>'+esc(r.month)+'</td><td>'+esc(r.area)+'</td><td>'+wlFmt(r.capacity)+'</td><td>'+wlFmt(r.planned)+'</td><td>'+button('Edit','edit-workload','btn small','data-id="'+esc(r.id)+'"')+'</td></tr>').join('')+'</tbody></table></div>':empty('No legacy records','The new allocation system is ready.'))+'</section>'}
 function wlSwitch(){return (!wl.edited&&!(Number(wl.amount)>0))||confirm('Discard unsaved changes to this employee plan?')}
 function wlInvalidate(){wl.draft=null;wl.edited=false;wl.base='';wl.amount=''}
-function wlRefreshDraft(){if($('#wlQuotaMetrics'))$('#wlQuotaMetrics').innerHTML=wlAllocMetrics();if($('#wlPreview'))$('#wlPreview').innerHTML=wlPreview();for(const el of document.querySelectorAll('[data-wl-remaining]')){const r=wl.draft.find(x=>x.id===el.dataset.wlRemaining),b=r&&wlBudget(r.budgetId),other=wlIsOther(r);if(!b&&!other)continue;const z=other?wlOtherBalance(r,wl.month,true):wlBalance(b,wl.month,true),bad=z.remain<0||z.yearRemain<0;el.textContent=(other?(wlOtherData(r).scope==='project'?'Project remaining: month ':'Overall remaining: month '):'Remaining: month ')+wlFmt(z.remain)+' / year '+wlFmt(z.yearRemain)+' JH';el.classList.toggle('wl-red',bad);el.closest('[data-wl-entry]')?.classList.toggle('bad',bad)}}
+function wlRefreshDraft(){wlRefreshEmployeeShare();if($('#wlQuotaMetrics'))$('#wlQuotaMetrics').innerHTML=wlAllocMetrics();if($('#wlPreview'))$('#wlPreview').innerHTML=wlPreview();for(const el of document.querySelectorAll('[data-wl-remaining]')){const r=wl.draft.find(x=>x.id===el.dataset.wlRemaining),b=r&&wlBudget(r.budgetId),other=wlIsOther(r);if(!b&&!other)continue;const z=other?wlOtherBalance(r,wl.month,true):wlBalance(b,wl.month,true),bad=z.remain<0||z.yearRemain<0;el.textContent=(other?(wlOtherData(r).scope==='project'?'Project remaining: month ':'Overall remaining: month '):'Remaining: month ')+wlFmt(z.remain)+' / year '+wlFmt(z.yearRemain)+' JH';el.classList.toggle('wl-red',bad);el.closest('[data-wl-entry]')?.classList.toggle('bad',bad)}}
 function wlSave(){
  if(!wl.person||!db.people.some(p=>p.id===wl.person))return toast('Choose an existing employee.');
  if(wl.base!==wlPlanSig(wl.person,wl.month))return toast('The saved plan changed. Reload before saving.');
- if(document.querySelectorAll&&Array.from(document.querySelectorAll('[data-wl-row]')).some(el=>el.value===''||!Number.isFinite(Number(el.value))||Number(el.value)<0))return toast('Enter a valid non-negative JH amount.');
- if(wl.draft.some(r=>!Number.isFinite(r.jh)||r.jh<0))return toast('Enter a valid non-negative JH amount.');
+ if(document.querySelectorAll&&Array.from(document.querySelectorAll('[data-wl-row]')).some(el=>el.value===''||!wlQuarter(Number(el.value))||Number(el.value)<0))return toast('JH must be a non-negative multiple of 0.25.');
+ if(wl.draft.some(r=>!wlQuarter(r.jh)||r.jh<0))return toast('JH must be a non-negative multiple of 0.25.');
  if(Number(wl.amount)>0)return toast('Add the pending assignment to the plan before saving.');
  let sum=wlSum(wl.draft.map(r=>r.jh)),q=wlQuota(wl.month),alerts=[];
  if(sum!==q)alerts.push('Monthly quota: '+wlFmt(sum)+' / '+wlFmt(q)+' JH.');
@@ -224,13 +261,25 @@ async function wlImport(file){if(wl.importing)return;wl.importing=true;try{if(!w
  if(!confirm('Import '+file.name+'?\n\n'+parsed.rows.length+' budget lines · '+wlFmt(annual)+' JH annual net budget\n'+rev.newLines+' new lines · '+rev.updated+' changed amounts\n'+parsed.blanks+' blank cells set to 0 · '+parsed.negatives+' negative cells retained\n'+rev.moved+' saved assignments migrated from GD / PI to DMM / Code DPG.\n'+rev.retained.length+' unmatched/removed budget lines with existing allocations will be flagged, not deleted.'+(rev.ambiguous?'\n'+rev.ambiguous+' assignments have ambiguous old identities; retained for review.':'')+'\n\nExisting employee JH values remain unchanged.'))return;
  w.budgets=rev.budgets;w.plans=rev.plans;w.importInfo={fileName:file.name,sheet:parsed.sheet,importedAt:new Date().toISOString(),mapping:'DMM_DPG'};changed();wlLoadDraft();render();toast('2027 DMM / Code DPG budget imported. Existing plans preserved.');
  }catch(e){toast('Import failed: '+e.message)}finally{wl.importing=false}}
+function wlAddAssignment(){
+ let amount=Number(wl.amount);if(!Number.isFinite(amount)||amount<=0||!wlQuarter(amount))return toast('Enter JH in 0.25 increments (0.25, 0.50, 0.75, 1.00…).');
+ if(wl.type==='project')wlResolveTask();
+ const other=wl.type==='project'&&wlOtherMode(),budget=wl.type==='project'?wlSelected():null;
+ if(wl.type==='project'&&!(other?wlOtherComplete():budget))return toast(wl.ju&&wl.ju!==WL_OTHER&&wlTaskNames().length>1?'Resolve JU Nom by selecting the exact DMM and project.':'Select the complete assignment line.');
+ const details=other?wlOtherDetails():null,budgetId=other?wlOtherId(details):budget?.id||'';
+ let row=wl.draft.find(r=>r.type===wl.type&&r.budgetId===budgetId);
+ if(row){const next=row.jh+amount;if(!wlQuarter(next))return toast('This existing row has a non-quarter JH value. Adjust it to a multiple of 0.25 first.');row.jh=wlQuarterValue(next)}
+ else wl.draft.push({id:uid(),type:wl.type,budgetId,jh:wlQuarterValue(amount),...(other?{other:details}:{})});
+ wl.amount='';wl.edited=true;render();toast('Assignment added to monthly plan');
+}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-action^="wl-"]');if(!b)return;const a=b.dataset.action.slice(3);
  switch(a){
  case'tab':if(wl.tab==='allocation'&&b.dataset.tab!=='allocation'&&!wlSwitch())return;if(wl.tab==='allocation'&&b.dataset.tab!=='allocation')wlInvalidate();wl.tab=b.dataset.tab;render();break;
  case'clear-selection':wlClearSelection();render();break;
  case'employee':wl.person=b.dataset.person;wl.tab='allocation';wlLoadDraft();render();window.scrollTo({top:0});break;
  case'import':$('#wlFile').click();break;
- case'add':{let amount=Number(wl.amount);if(!Number.isFinite(amount)||amount<=0)return toast('Enter a positive JH amount.');const other=wl.type==='project'&&wlOtherMode(),budget=wl.type==='project'?wlSelected():null;if(wl.type==='project'&&!(other?wlOtherComplete():budget))return toast('Select the complete assignment line.');const details=other?wlOtherDetails():null,budgetId=other?wlOtherId(details):budget?.id||'';let row=wl.draft.find(r=>r.type===wl.type&&r.budgetId===budgetId);if(row)row.jh=wlRound(row.jh+amount);else wl.draft.push({id:uid(),type:wl.type,budgetId,jh:wlRound(amount),...(other?{other:details}:{})});wl.amount='';wl.edited=true;render();break}
+ case'add':wlAddAssignment();break;
+ case'share-view':wlOpenEmployeeView();break;
  case'remove':wl.draft=wl.draft.filter(r=>r.id!==b.dataset.id);wl.edited=true;render();break;
  case'save':wlSave();break;
  case'reload':if(wlSwitch()){wlLoadDraft();render();toast('Plan reloaded');}break;
@@ -241,13 +290,13 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-action^="w
 document.addEventListener('change',e=>{const el=e.target,id=el.id,v=el.value;if(id==='wlFile'&&el.files[0]){wlImport(el.files[0]);el.value='';return}
  if(id==='wlMonth'||id==='wlPerson'){if(wl.tab==='allocation'&&!wlSwitch()){render();return}if(id==='wlMonth')wl.month=v;else wl.person=v;wlLoadDraft();render();return}
  if(id==='wlType'){wl.type=v;wl.amount='';render();return}
- const fieldMap={wlGD:'gd',wlPI:'pi',wlJU:'ju',wlTask:'task'};
+ const fieldMap={wlGD:'gd',wlPI:'pi',wlJU:'ju'};
  if(fieldMap[id]){wlSetSelection(fieldMap[id],v);render();return}
  if(id==='wlBudgetGD'){wl.budgetGD=v;render();return}
  if(id==='wlAnnualOnly'){wl.annualOnly=el.checked;render();return}
- if(el.dataset.wlRow){let r=wl.draft.find(x=>x.id===el.dataset.wlRow),n=Number(v);if(r&&v!==''&&Number.isFinite(n)&&n>=0){r.jh=wlRound(n);wl.edited=true;wlRefreshDraft()}else toast('Enter a valid JH value.');}
+ if(el.dataset.wlRow){let r=wl.draft.find(x=>x.id===el.dataset.wlRow),n=Number(v);if(r&&v!==''&&wlQuarter(n)&&n>=0){r.jh=wlQuarterValue(n);wl.edited=true;wlRefreshDraft()}else toast('Use JH increments of 0.25.');}
 });
-document.addEventListener('input',e=>{let el=e.target;if(el.dataset.wlCustom){wl.custom[el.dataset.wlCustom]=el.value;return}if(el.id==='wlAmount'){wl.amount=el.value;$('#wlPreview').innerHTML=wlPreview()}else if(el.dataset.wlRow){const r=wl.draft.find(x=>x.id===el.dataset.wlRow),n=Number(el.value);if(r&&el.value!==''&&Number.isFinite(n)&&n>=0){r.jh=wlRound(n);wl.edited=true;wlRefreshDraft()}}else if(el.id==='wlFilter'){const cursor=el.selectionStart;wl.filter=el.value;render();$('#wlFilter').focus();$('#wlFilter').setSelectionRange(cursor,cursor)}});
+document.addEventListener('input',e=>{let el=e.target;if(el.dataset.wlCustom){wl.custom[el.dataset.wlCustom]=el.value;return}if(el.id==='wlAmount'){wl.amount=el.value;$('#wlPreview').innerHTML=wlPreview();const note=$('#wlShareNotice');if(note)note.textContent=wlShareNotice()}else if(el.dataset.wlRow){const r=wl.draft.find(x=>x.id===el.dataset.wlRow),n=Number(el.value);if(r&&el.value!==''&&wlQuarter(n)&&n>=0){r.jh=wlQuarterValue(n);wl.edited=true;wlRefreshDraft()}}else if(el.id==='wlFilter'){const cursor=el.selectionStart;wl.filter=el.value;render();$('#wlFilter').focus();$('#wlFilter').setSelectionRange(cursor,cursor)}});
 function wlDashboardBlock(){const m=wlDefaultMonth(),s=wlMonthStats(m),w=wlData();return cardhead('Workload overview',wlMonthLabel(m)+' · JH','Workload','workload')+(!w.importInfo?empty('No budget imported','Import the 2027 Excel budget in Workload & Workforce.'): '<div class="capacity-item"><div><span>Project + Other allocation</span><b>'+wlFmt(s.alloc)+' / '+wlFmt(s.budget)+' JH</b></div><div class="bar-track"><div class="bar '+(s.remaining<0?'over':'')+'" style="width:'+Math.max(0,Math.min(100,s.budget>0?s.alloc/s.budget*100:0))+'%"></div></div><span class="muted">Budget remaining: '+wlFmt(s.remaining)+' JH · Other: '+wlFmt(s.other)+' JH</span></div><div class="capacity-item"><div><span>Employee quota filled</span><b>'+wlFmt(s.filled)+' / '+wlFmt(s.quota)+' JH</b></div><div class="bar-track"><div class="bar '+(s.gap<0?'over':'')+'" style="width:'+Math.max(0,Math.min(100,s.quota?s.filled/s.quota*100:0))+'%"></div></div><span class="muted">'+wlFmt(s.gap)+' JH quota gap · '+s.plans+' saved employee plans</span></div>')}
 
 
@@ -310,3 +359,7 @@ document.addEventListener('keydown',e=>{
 document.addEventListener('focusin',e=>{for(const combo of document.querySelectorAll('.wl-combo-open'))if(!combo.contains(e.target))wlComboClose(combo)});
 window.addEventListener('resize',()=>{for(const combo of document.querySelectorAll('.wl-combo-open'))wlComboPosition(combo)});
 window.visualViewport?.addEventListener('resize',()=>{for(const combo of document.querySelectorAll('.wl-combo-open'))wlComboPosition(combo)});
+
+document.addEventListener('keydown',e=>{
+ if(e.target.id==='wlAmount'&&e.key==='Enter'&&!e.isComposing){e.preventDefault();wlAddAssignment();$('#wlAmount')?.focus({preventScroll:true})}
+});

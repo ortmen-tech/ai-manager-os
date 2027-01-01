@@ -35,3 +35,47 @@ td.overdue{color:var(--danger)}
 .wl-custom-label input{font-weight:400}
 .wl-other-note{border-color:var(--warn);margin-bottom:9px}
 .wl-facet-bar{display:flex;align-items:center;justify-content:space-between;gap:10px}
+
+/* 2.5 — derived JU description and isolated employee screenshot view. */
+.wl-derived-value{min-height:42px;display:flex;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--text);overflow-wrap:anywhere;font-weight:500}
+.wl-right-stack{display:grid;gap:16px;min-width:0;align-content:start}
+.wl-share-card{min-width:0}
+.wl-share-sheet{font:14px/1.45 Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#fff;color:#172c40;border:1px solid #d9e2ec;border-radius:12px;padding:16px;overflow-wrap:anywhere}
+.wl-share-heading{display:flex;justify-content:space-between;gap:12px;align-items:center;border-bottom:2px solid #172c40;padding-bottom:14px;margin-bottom:5px}
+.wl-share-kicker{font-size:11px;font-weight:750;letter-spacing:.07em;color:#52677a}
+.wl-share-heading h3{font-size:21px;font-weight:750;margin:3px 0 1px;line-height:1.25;color:#172c40}
+.wl-share-period{font-size:13px;color:#52677a}
+.wl-share-total{flex-shrink:0;text-align:right;display:flex;flex-direction:column;line-height:1.2}
+.wl-share-total strong{font-variant-numeric:tabular-nums;font-size:25px;color:#172c40}
+.wl-share-total span{font-size:12px;color:#52677a;margin-top:4px}
+.wl-share-labels,.wl-share-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 52px;gap:9px;align-items:start}
+.wl-share-labels{font-size:11px;color:#52677a;font-weight:650;padding:8px 0;border-bottom:1px solid #d9e2ec}
+.wl-share-labels span:last-child{text-align:right}
+.wl-share-row{padding:10px 0;border-bottom:1px solid #e5ebf2}
+.wl-share-row:last-child{border-bottom:0;padding-bottom:0}
+.wl-share-project,.wl-share-task{display:flex;flex-direction:column;min-width:0;gap:2px}
+.wl-share-row strong{font-weight:700;font-size:13px;color:#172c40}
+.wl-share-meta{font-size:12px;color:#52677a}
+.wl-share-jh{text-align:right;font-size:15px;font-weight:750;font-variant-numeric:tabular-nums;color:#172c40}
+.wl-share-empty{font-size:13px;padding:14px 0 4px;color:#52677a}
+.wl-share-dialog{background:#eef2f6;color:#172c40;border:0;border-radius:16px;width:min(680px,calc(100% - 24px));max-height:calc(100dvh - 24px);overflow:auto;padding:14px}
+.wl-share-dialog::backdrop{background:#07111bea}
+.wl-share-dialog-top{display:flex;justify-content:flex-end;margin-bottom:10px}
+.wl-share-close{background:#fff;color:#172c40;border:1px solid #c8d3df;padding:7px 12px;border-radius:7px;font-weight:600}
+@media(max-width:760px){.wl-right-stack{gap:12px}.wl-share-sheet{padding:12px}.wl-share-dialog{padding:9px}.wl-share-heading h3{font-size:19px}.wl-share-row,.wl-share-labels{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 46px;gap:7px}.wl-share-meta{font-size:11px}.wl-share-row strong{font-size:12px}.wl-share-jh{font-size:14px}}
+@media(max-width:400px){.wl-share-labels{display:none}.wl-share-row{grid-template-columns:minmax(0,1fr) 48px;grid-template-areas:"project jh" "task jh";gap:4px 8px}.wl-share-project{grid-area:project}.wl-share-task{grid-area:task}.wl-share-task:empty{display:none}.wl-share-jh{grid-area:jh;align-self:center}.wl-share-task:not(:empty){padding-top:4px}}
+@media(max-width:400px){.wl-share-jh::after{content:" JH";font-size:10px;font-weight:600}}
+
+/* 2.6 — ADP brand and application release footer. */
+.brand{gap:10px;white-space:normal}
+.brand-logo{display:block;flex:0 0 auto;width:88px;height:auto;border-radius:5px;object-fit:contain}
+.brand-title{flex:1 1 0;min-width:0;font-size:16px;line-height:1.2;letter-spacing:-.4px}
+.brand-title strong{white-space:nowrap}
+.brand-title small{white-space:normal;font-size:9px;line-height:1.35;letter-spacing:.6px}
+.main{display:flex;flex-direction:column;min-height:100dvh}
+.main>main{flex:1;width:100%;margin:0 auto}
+.main>.topbar{flex-shrink:0}
+.app-footer{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:7px 18px;border-top:1px solid var(--line);padding:16px 20px;color:var(--muted);font-size:11px;line-height:1.5;text-align:center}
+.app-footer strong{color:var(--text);font-weight:650}
+@media(max-width:1100px){.brand-logo{width:72px}.brand-title{font-size:15px}}
+@media(max-width:760px){.brand-logo{width:88px}.brand-title{font-size:16px}.app-footer{padding:13px 12px;gap:5px 12px}}
