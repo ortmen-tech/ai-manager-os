@@ -1,29 +1,19 @@
-AI MANAGER OS V2.1 — BÜTÇE KOLON EŞLEMESİ
-========================================
-V2.0 üzerine küçük güncelleme.
+AI MANAGER OS V2.4 — INDEPENDENT BUDGET FILTERS
+===============================================
+Assignment içinde DMM, Code DPG, JU Code ve JU Nom artık bağımsız başlangıç
+seçimleridir. İlk açılışta tüm aktif bütçe satırlarının seçenekleri görünür.
+İstediğin alandan başla: diğer seçim listeleri uyumlu bütçe satırlarına göre
+iki yönlü filtrelenir. Bir tek bütçe satırı kalırsa boş alanlar otomatik
+doldurulur. Clear selection yalnızca seçim filtrelerini temizler;
+aylık taslak kayıtların ve girilmiş JH miktarın korunur.
+Arama, yıllık aşım işaretleri ve V2.3 Other kapsamları devam eder:
+Project Other = genel bütçe; bilinen proje + Other JU/Task = proje toplamı
+ve genel bütçe. Her iki durumda çalışan kotası tek kez düşer.
+Bütçe Excel'ini tekrar yüklemek gerekmez.
 
-1. Mevcut uygulamada Settings > Export JSON ile yedek al.
-   PC ve iPhone senkronizasyonunun tamamlanmasını bekle.
-2. GitHub repo köküne bu ZIP'teki budget-import.js, wlwf.js ve sw.js
-   dosyalarını yükle; eski dosyaların üzerine yaz. Commit changes.
-3. GitHub Pages yayını tamamlanınca her iki cihazda uygulamayı yenile.
-4. Workload & Workforce > Import revised Excel ile aynı güncel bütçe
-   Excel dosyasını tekrar yükle; 2027 bütçesi ve atamaları kontrol et.
-
-Yeni başlık eşlemesi (Excel'de kolon konumu değişse bile başlık tanınır):
-- Department = DMM (J)
-- Project Code = Code DPG (D)
-- Project Name = PI Nom (B)
-- Job Unit = JU Code (R)
-- Task = JU Nom (S)
-- 2027_01 ... 2027_12 = JH bütçesi. 2028 kullanılmaz.
-
-İlk yeniden yüklemede eski GD + PI + JU Code + JU Nom ile eşleşen biricik
-satırlardaki kayıtlı atamalar yeni DMM + Code DPG + JU Code + JU Nom
-kimliğine taşınır, JH miktarları değiştirilmez. Eski GD/PI başlıkları
-dosyada bulunuyorsa yalnızca geçiş eşlemesinde kullanılır.
-Eşleştirilemeyen veya belirsiz eski satırlar mevcut atamalarıyla
-korunur ve sıfır bütçeli kaldırılmış satır olarak gösterilir; silinmez.
-Yükleme öncesi kaç atamanın taşınacağı onay penceresinde görünür.
-Yeni dosyanın başlıkları doğru değilse yükleme reddedilir.
-Cloudflare Worker veya D1 tarafında değişiklik gerekmez.
+Güncelleme:
+1. Settings > Export JSON ile kayıtların yedeğini al.
+2. ZIP içindeki wlwf.js, styles.css, sw.js ve budget-import.js dosyalarını
+   mevcut GitHub repo köküne yükle. Commit changes yap.
+3. GitHub Pages güncellendiğinde PC ve iPhone'da uygulamayı yenile.
+Cloudflare Worker ve D1 ayarlarına dokunma.
